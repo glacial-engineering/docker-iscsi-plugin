@@ -1,0 +1,33 @@
+{
+  "description": "iSCSI Docker Volume Plugin",
+  "documentation": "https://github.com/glacial-engineering/docker-iscsi-plugin",
+  "interface": {
+    "types": [
+      "docker.volumedriver/1.0"
+    ],
+    "socket": "iscsi.sock"
+  },
+  "entrypoint": ["/usr/local/bin/docker-iscsi-plugin"],
+  "network": {
+    "type": "host"
+  },
+  "mounts": [
+    {
+      "name": "state",
+      "destination": "/var/run/docker-iscsi-plugin",
+      "type": "volume"
+    },
+    {
+      "name": "mount-base",
+      "destination": "/var/lib/docker-volumes/docker-iscsi",
+      "type": "volume"
+    }
+  ],
+  "linux": {
+    "capabilities": [
+      "CAP_SYS_ADMIN",
+      "CAP_DAC_OVERRIDE"
+    ],
+    "allowAllDevices": true
+  }
+}

@@ -1,0 +1,26 @@
+[Unit]
+Description=iSCSI Docker Volume Plugin
+Documentation=https://github.com/glacial-engineering/docker-iscsi-plugin
+After=open-iscsi.service network-online.target docker.service
+Requires=open-iscsi.service
+
+[Service]
+Type=simple
+ExecStartPre=/usr/bin/mkdir -p /run/docker/plugins
+ExecStart=/usr/local/bin/docker-iscsi-plugin \
+  --socket /run/docker/plugins/iscsi.sock \
+  --state /var/run/docker-iscsi-plugin/state.json \
+  --mount-base /var/lib/docker-volumes/docker-iscsi
+Restart=always
+RestartSec=5
+TimeoutStopSec=30
+
+# Security hardening
+# NOTE: ProtectSystem / ReadWritePaths put the service in a private mount
+# namespace which prevents the plugin's mounts from propagating to the host.
+# Use only capability bounding to keep sandboxing.
+CapabilityBoundingSet=CAP_SYS_ADMIN CAP_DAC_OVERRIDE
+AmbientCapabilities=CAP_SYS_ADMIN CAP_DAC_OVERRIDE
+
+[Install]
+WantedBy=multi-user.target

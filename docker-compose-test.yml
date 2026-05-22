@@ -1,0 +1,23 @@
+# Docker Swarm stack file for docker-iscsi-plugin testing
+# Deploy with: docker stack deploy -c docker-compose-test.yml iscsi-test
+
+services:
+  # Test container using iSCSI volume
+  test-app:
+    image: alpine:3.20
+    command: sh -c "ls /data &&echo 'Testing iSCSI volume mount...' && ls -la /data && echo 'Writing test file...' && echo 'Hello from iSCSI!' > /data/test.txt && cat /data/test.txt && sleep 3600"
+    volumes:
+      - test-iscsi-vol:/data
+    deploy:
+      mode: replicated
+      replicas: 1
+      restart_policy:
+        condition: on-failure
+
+volumes:
+  test-iscsi-vol:
+    driver: iscsi
+    driver_opts:
+      portal: 192.168.0.5:3260 # Replace with your iSCSI target IP
+      iqn: iqn.2000-01.com.example:target.lun-1 # Replace with your target IQN
+      fs_type: ${FS_TYPE:-btrfs} # Optional: specify filesystem type (ext4, xfs, btrfs, etc.)
