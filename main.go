@@ -6,8 +6,10 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 )
 
@@ -85,9 +87,9 @@ func main() {
 }
 
 // reconcileState removes stale LUN entries from state that no longer have an
-// active iSCSI session.  This handles the reboot case where the plugin state
-// file may persist but sessions were torn down (or conversely, auto-reconnected
-// by open-iscsi).
+// active iSCSI session, and reconciles ref counts with actual Docker container usage.
+// This handles the reboot case where the plugin state file may persist but sessions
+// were torn down (or conversely, auto-reconnected by open-iscsi).
 func reconcileState(state *PluginState, mountBase string) {
 	for _, lun := range state.ListLUNs() {
 		active, err := SessionExists(lun.IQN)
@@ -111,9 +113,6 @@ func reconcileState(state *PluginState, mountBase string) {
 			info, mountErr := EnsureMount(mountBase, lun.Portal, lun.IQN, "")
 			if mountErr != nil {
 				log.Printf("reconcile: remount failed for %s@%s: %v", lun.Portal, lun.IQN, mountErr)
-				state.UpsertLUN(lun.Portal, lun.IQN, func(existing *LUNState) {
-					existing.RefCount = 0
-				})
 				os.Remove(lun.MountPoint)
 				continue
 			}
@@ -121,6 +120,25 @@ func reconcileState(state *PluginState, mountBase string) {
 			state.UpsertLUN(lun.Portal, lun.IQN, func(existing *LUNState) {
 				existing.DevicePath = info.DevicePath
 				existing.MountPoint = info.LUNDir
+			})
+		}
+
+		// Reconcile ref count by counting actual containers using volumes that reference this LUN
+		actualRefCount := 0
+		for volName, vol := range state.ListVolumes() {
+			if vol.Portal == lun.Portal && vol.IQN == lun.IQN {
+				cmd := exec.Command("docker", "ps", "--filter", "volume="+volName, "--format", "{{.ID}}")
+				out, err := cmd.Output()
+				if err == nil && strings.TrimSpace(string(out)) != "" {
+					actualRefCount++
+				}
+			}
+		}
+
+		if actualRefCount != lun.RefCount {
+			log.Printf("reconcile: ref count drift for %s@%s: stored=%d, actual=%d, correcting", lun.Portal, lun.IQN, lun.RefCount, actualRefCount)
+			state.UpsertLUN(lun.Portal, lun.IQN, func(existing *LUNState) {
+				existing.RefCount = actualRefCount
 			})
 		}
 	}

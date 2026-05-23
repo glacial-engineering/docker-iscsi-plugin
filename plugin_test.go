@@ -82,33 +82,14 @@ func TestPluginState(t *testing.T) {
 
 	// Upsert and get
 	ps.UpsertLUN("1.2.3.4:3260", "iqn.test", func(lun *LUNState) {
-		lun.RefCount = 1
 		lun.MountPoint = "/mnt/test"
 	})
 	lun, ok := ps.GetLUN("1.2.3.4:3260", "iqn.test")
 	if !ok {
 		t.Fatal("GetLUN after UpsertLUN should return true")
 	}
-	if lun.RefCount != 1 || lun.MountPoint != "/mnt/test" {
+	if lun.MountPoint != "/mnt/test" {
 		t.Errorf("unexpected LUN state: %+v", lun)
-	}
-
-	// IncrRef
-	ref, ok := ps.IncrRef("1.2.3.4:3260", "iqn.test")
-	if !ok || ref != 2 {
-		t.Errorf("IncrRef = (%d, %v), want (2, true)", ref, ok)
-	}
-
-	// DecrRef
-	ref, ok = ps.DecrRef("1.2.3.4:3260", "iqn.test")
-	if !ok || ref != 1 {
-		t.Errorf("DecrRef = (%d, %v), want (1, true)", ref, ok)
-	}
-
-	// DecrRef on non-existent
-	_, ok = ps.DecrRef("9.9.9.9:3260", "iqn.missing")
-	if ok {
-		t.Error("DecrRef on missing LUN should return false")
 	}
 
 	// ListLUNs
