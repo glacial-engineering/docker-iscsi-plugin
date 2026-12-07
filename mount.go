@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"log"
 	"os"
 	"os/exec"
@@ -91,10 +92,29 @@ func EnsureMount(mountBase, portal, iqn, fsType string) (*MountInfo, error) {
 		fsType = "ext4"
 	}
 
-	// Check if the device has a filesystem. If not, format it.
-	detectedFS := detectFilesystem(device)
+	// Check if the device has a filesystem. If not, format it. A probe that
+	// errors is NOT "blank": treating it that way once meant `mkfs -F` on a
+	// LUN that blkid merely failed to read right after an iSCSI login, so any
+	// probe error aborts the mount, and "nothing found" must be seen twice
+	// (the second time after udev settles) before we format.
+	detectedFS, err := detectFilesystem(device)
+	if err != nil {
+		return nil, fmt.Errorf("refusing to mount: %w", err)
+	}
 	if detectedFS == "" {
-		log.Printf("no filesystem detected on %s, formatting as %s", device, fsType)
+		settleUdev()
+		if detectedFS, err = detectFilesystem(device); err != nil {
+			return nil, fmt.Errorf("refusing to mount: %w", err)
+		}
+	}
+	if detectedFS == "" {
+		// blkid also exits 2 when it cannot open the device, so "nothing
+		// found" is only trusted for a readable device whose head is zeroed --
+		// what a freshly provisioned LUN looks like.
+		if err := requireBlankHead(device); err != nil {
+			return nil, fmt.Errorf("refusing to format: %w", err)
+		}
+		log.Printf("no filesystem detected on %s (probed twice, head zeroed), formatting as %s", device, fsType)
 		if err := mkfs(device, fsType); err != nil {
 			return nil, fmt.Errorf("format %s: %w", fsType, err)
 		}
@@ -169,19 +189,52 @@ func findDeviceMount(device string) string {
 	return strings.TrimSpace(string(out))
 }
 
-// detectFilesystem returns the filesystem type detected on a block device,
-// or empty string if none is found. Uses blkid for robust detection.
-func detectFilesystem(device string) string {
-	cmd := exec.Command("blkid", "-s", "TYPE", "-o", "value", device)
-	out, err := cmd.CombinedOutput()
+// detectFilesystem returns the filesystem type on a block device. It returns
+// ("", nil) only when blkid's low-level probe positively reports no signature
+// (exit status 2); every other failure is an error, never "blank".
+func detectFilesystem(device string) (string, error) {
+	cmd := exec.Command("blkid", "-p", "-s", "TYPE", "-o", "value", device)
+	out, err := cmd.Output()
 	if err != nil {
-		return ""
+		if ee, ok := err.(*exec.ExitError); ok && ee.ExitCode() == 2 {
+			return "", nil
+		}
+		return "", fmt.Errorf("probe filesystem on %s: %w", device, err)
 	}
 	fs := strings.TrimSpace(string(out))
 	if fs == "" {
-		return ""
+		return "", fmt.Errorf("probe filesystem on %s: blkid succeeded but reported no TYPE", device)
 	}
-	return fs
+	return fs, nil
+}
+
+// requireBlankHead returns nil only if the first MiB of device can be read and
+// is entirely zero.
+func requireBlankHead(device string) error {
+	f, err := os.Open(device)
+	if err != nil {
+		return fmt.Errorf("open %s: %w", device, err)
+	}
+	defer f.Close()
+	buf := make([]byte, 1<<20)
+	n, err := io.ReadFull(f, buf)
+	if err != nil {
+		return fmt.Errorf("read first %d bytes of %s: %w", len(buf), device, err)
+	}
+	for _, b := range buf[:n] {
+		if b != 0 {
+			return fmt.Errorf("%s has no recognised filesystem but its first MiB is not blank", device)
+		}
+	}
+	return nil
+}
+
+// settleUdev waits for pending udev events so a freshly attached device is
+// fully readable before it is probed again.
+func settleUdev() {
+	if out, err := exec.Command("udevadm", "settle", "--timeout=10").CombinedOutput(); err != nil {
+		log.Printf("warning: udevadm settle: %v: %s", err, out)
+	}
 }
 
 // mkfs formats a block device with the given filesystem type.
