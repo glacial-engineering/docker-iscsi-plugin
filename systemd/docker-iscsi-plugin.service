@@ -3,10 +3,12 @@ Description=iSCSI Docker Volume Plugin
 Documentation=https://github.com/glacial-engineering/docker-iscsi-plugin
 # Start BEFORE docker: when swarm resolves an iscsi volume at docker startup and the
 # plugin socket isn't answering (or the plugin has forgotten the volume), docker
-# re-creates the name as an empty local volume. Wants (not Requires) open-iscsi:
-# it can report failure for unrelated portals, and the plugin logs in itself.
-After=open-iscsi.service network-online.target
-Wants=open-iscsi.service network-online.target
+# re-creates the name as an empty local volume. No ordering on open-iscsi: its
+# `iscsiadm --loginall=automatic` can hang for minutes on unreachable portals
+# (the Synology target also advertises IPv6 ones), which would hold this unit --
+# and docker behind it. The plugin logs in to its targets itself.
+After=network-online.target
+Wants=network-online.target
 Before=docker.service
 
 [Service]
