@@ -101,7 +101,7 @@ Docker daemon
 
 ### State Management
 
-State is persisted to `/var/run/docker-iscsi-plugin/state.json` and contains:
+State is persisted to `/var/lib/docker-iscsi-plugin/state.json` and contains:
 - **LUNs**: Active iSCSI sessions with device path, mount point, and ref count
 - **Volumes**: Docker volume name → LUN mapping (portal, IQN, fs_type)
 

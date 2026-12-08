@@ -15,7 +15,7 @@ import (
 
 var (
 	socketPath = flag.String("socket", "/run/libplugins/docker-iscsi/exec.sock", "Unix socket path for Docker plugin")
-	statePath  = flag.String("state", "/var/run/docker-iscsi-plugin/state.json", "State file path")
+	statePath  = flag.String("state", "/var/lib/docker-iscsi-plugin/state.json", "State file path (must survive reboots: reconcile relies on it to remount LUNs and keep docker's volumes resolvable)")
 	mountBase  = flag.String("mount-base", "/var/lib/docker-volumes/docker-iscsi", "Base directory for LUN mounts")
 )
 

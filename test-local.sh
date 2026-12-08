@@ -10,7 +10,7 @@ cd "$SCRIPT_DIR"
 # Configuration
 BINARY="/usr/local/bin/docker-iscsi-plugin"
 SOCKET="/run/libplugins/docker-iscsi/exec.sock"
-STATE_FILE="/var/run/docker-iscsi-plugin/state.json"
+STATE_FILE="/var/lib/docker-iscsi-plugin/state.json"
 MOUNT_BASE="/var/lib/docker-volumes/docker-iscsi"
 
 # iSCSI target configuration (edit these)
@@ -28,7 +28,7 @@ sudo chmod +x "$BINARY"
 
 echo "=== Creating required directories ==="
 sudo mkdir -p /run/libplugins/docker-iscsi
-sudo mkdir -p /var/run/docker-iscsi-plugin
+sudo mkdir -p /var/lib/docker-iscsi-plugin
 sudo mkdir -p "$MOUNT_BASE"
 
 echo "=== Installing systemd unit ==="

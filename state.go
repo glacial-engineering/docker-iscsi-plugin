@@ -11,7 +11,7 @@ import (
 // StateFile is written to /var/run/ so it survives plugin restarts but not
 // full host reboots.  On reboot the kernel + open-iscsi initiator reconnect
 // automatically; we rebuild state from live system state on startup.
-const defaultStatePath = "/var/run/docker-iscsi-plugin/state.json"
+const defaultStatePath = "/var/lib/docker-iscsi-plugin/state.json"
 
 // LUNState tracks per-target iSCSI session + mount bookkeeping.
 type LUNState struct {

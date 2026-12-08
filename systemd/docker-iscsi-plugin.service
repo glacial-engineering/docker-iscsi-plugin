@@ -1,15 +1,20 @@
 [Unit]
 Description=iSCSI Docker Volume Plugin
 Documentation=https://github.com/glacial-engineering/docker-iscsi-plugin
-After=open-iscsi.service network-online.target docker.service
-Requires=open-iscsi.service
+# Start BEFORE docker: when swarm resolves an iscsi volume at docker startup and the
+# plugin socket isn't answering (or the plugin has forgotten the volume), docker
+# re-creates the name as an empty local volume. Wants (not Requires) open-iscsi:
+# it can report failure for unrelated portals, and the plugin logs in itself.
+After=open-iscsi.service network-online.target
+Wants=open-iscsi.service network-online.target
+Before=docker.service
 
 [Service]
 Type=simple
-ExecStartPre=/usr/bin/mkdir -p /run/docker/plugins
+ExecStartPre=/usr/bin/mkdir -p /run/docker/plugins /var/lib/docker-iscsi-plugin
 ExecStart=/usr/local/bin/docker-iscsi-plugin \
   --socket /run/docker/plugins/iscsi.sock \
-  --state /var/run/docker-iscsi-plugin/state.json \
+  --state /var/lib/docker-iscsi-plugin/state.json \
   --mount-base /var/lib/docker-volumes/docker-iscsi
 Restart=always
 RestartSec=5
